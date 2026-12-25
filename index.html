@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="ku" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Duhok Zombie Survival</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #070b0a; color: #f1f5f9;
+      font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .hud {
+      position: fixed; top: 10px; right: 10px; left: 10px;
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; pointer-events: none; z-index: 10;
+    }
+    .pill {
+      background: rgba(10, 18, 16, 0.85);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      padding: 6px 12px; border-radius: 999px;
+      font-size: 13px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .shop-btn {
+      pointer-events: auto;
+      background: #f59e0b; color: #09090b;
+      border: none; border-radius: 999px;
+      padding: 7px 14px; font-weight: 800; font-size: 13px;
+      cursor: pointer;
+    }
+    .shop-modal {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: none; align-items: center; justify-content: center;
+      padding: 16px; z-index: 30;
+    }
+    .shop-modal.open { display: flex; }
+    .shop-box {
+      width: 100%; max-width: 420px;
+      background: #101917; border: 1px solid #10b981;
+      border-radius: 16px; padding: 18px;
+    }
+    .shop-box h2 { margin: 0 0 12px; font-size: 20px; }
+    .item {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #09100e; border: 1px solid #1e332d;
+      padding: 10px 12px; border-radius: 12px; margin-bottom: 8px;
+    }
+    .buy-btn {
+      background: #10b981; color: #050a08; border: none;
+      border-radius: 8px; padding: 7px 12px; font-weight: 700; cursor: pointer;
+    }
+    .buy-btn:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+    .close-btn {
+      width: 100%; margin-top: 8px; background: #ef4444; color: #fff;
+      border: none; border-radius: 10px; padding: 10px; font-weight: 700; cursor: pointer;
+    }
+    .mobile-controls {
+      position: fixed; bottom: 16px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 15;
+    }
+    .dpad {
+      display: grid; grid-template-columns: repeat(3, 46px); gap: 4px;
+      pointer-events: auto;
+    }
+    .ctrl-btn {
+      width: 46px; height: 46px; border-radius: 12px;
+      background: rgba(16, 185, 129, 0.2);
+      border: 1px solid rgba(16, 185, 129, 0.55);
+      color: #fff; font-size: 18px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .fire-btn {
+      pointer-events: auto;
+      width: 72px; height: 72px; border-radius: 50%;
+      background: rgba(239, 68, 68, 0.35);
+      border: 2px solid #ef4444;
+      color: #fff; font-weight: 800; font-size: 14px;
+    }
+    @media (min-width: 900px) {
+      .mobile-controls { opacity: 0.45; }
+    }
+    .gameover {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; z-index: 40; text-align: center;
+    }
+    .gameover.open { display: flex; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+      <span class="pill">❤️ خوێن: <span id="hp">100</span></span>
+      <span class="pill">💰 پارە: <span id="money">100</span></span>
+      <span class="pill">🔫 چەک: <span id="weapon-name">دەمانچە</span></span>
+      <span class="pill">🌊 شەپۆل: <span id="wave">1</span></span>
+    </div>
+    <button class="shop-btn" id="open-shop">🛒 چەکخانە (B)</button>
+  </div>
+
+  <canvas id="game"></canvas>
+
+  <div class="mobile-controls">
+    <div class="dpad">
+      <div></div>
+      <button class="ctrl-btn" data-dir="up">▲</button>
+      <div></div>
+      <button class="ctrl-btn" data-dir="left">◀</button>
+      <button class="ctrl-btn" data-dir="down">▼</button>
+      <button class="ctrl-btn" data-dir="right">▶</button>
+    </div>
+    <button class="fire-btn" id="mobile-fire">تەقە</button>
+  </div>
+
+  <div class="shop-modal" id="shop">
+    <div class="shop-box">
+      <h2>🛒 چەکخانە — دهۆک</h2>
+      <div class="item">
+        <div>
+          <strong>شۆتگەن (Shotgun)</strong><br />
+          <small style="color:#94a3b8;">٤ گوللە پێکڤە دهاڤێژیت</small>
+        </div>
+        <button class="buy-btn" id="buy-shotgun">250 💰</button>
+      </div>
+      <div class="item">
+        <div>
+          <strong>ڕەشاش (AK-47)</strong><br />
+          <small style="color:#94a3b8;">تەقەیا بلەز و هێزا زۆر</small>
+        </div>
+        <button class="buy-btn" id="buy-ak">500 💰</button>
+      </div>
+      <div class="item">
+        <div>
+          <strong>دەرمان (Medkit)</strong><br />
+          <small style="color:#94a3b8;">+40 خوێن</small>
+        </div>
+        <button class="buy-btn" id="buy-hp">80 💰</button>
+      </div>
+      <button class="close-btn" id="close-shop">داخستن و بەردەوامبوون</button>
+    </div>
+  </div>
+
+  <div class="gameover" id="gameover">
+    <h1 style="margin:0; color:#ef4444;">تۆ ل دهۆکێ کەفتی!</h1>
+    <p id="final-score" style="margin:0; color:#cbd5e1;"></p>
+    <button class="buy-btn" style="padding:12px 24px; font-size:16px;" onclick="location.reload()">جارەکا دی دەست پێ بکە</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    let w, h;
+    function resize() { w = canvas.width = innerWidth; h = canvas.height = innerHeight; }
+    addEventListener("resize", resize);
+    resize();
+
+    const player = { x: 0, y: 0, r: 16, speed: 3.4, hp: 100, money: 100, angle: 0, weapon: "pistol" };
+    const weapons = {
+      pistol: { name: "دەمانچە", cooldown: 280, damage: 25, pellets: 1, spread: 0.04, speed: 10 },
+      shotgun: { name: "شۆتگەن", cooldown: 520, damage: 22, pellets: 4, spread: 0.28, speed: 9.5 },
+      ak: { name: "ڕەشاش (AK-47)", cooldown: 110, damage: 28, pellets: 1, spread: 0.07, speed: 12 }
+    };
+
+    const bullets = [];
+    const zombies = [];
+    const keys = {};
+    const touchMove = { up: false, down: false, left: false, right: false };
+    let lastShot = 0, wave = 1, kills = 0, paused = false, mouseDown = false, mobileFire = false;
+    let mouseX = w / 2, mouseY = h / 2;
+
+    const landmarks = [
+      { x: -260, y: -220, label: "بازارێ دهۆکێ" },
+      { x: 260, y: -200, label: "شەقامێ بارزانی" },
+      { x: 0, y: 260, label: "سەنتەرێ دهۆکێ" }
+    ];
+
+    function updateHUD() {
+      document.getElementById("hp").textContent = Math.max(0, Math.round(player.hp));
+      document.getElementById("money").textContent = player.money;
+      document.getElementById("weapon-name").textContent = weapons[player.weapon].name;
+      document.getElementById("wave").textContent = wave;
+      document.getElementById("buy-shotgun").disabled = player.money < 250 || player.weapon === "shotgun";
+      document.getElementById("buy-ak").disabled = player.money < 500 || player.weapon === "ak";
+      document.getElementById("buy-hp").disabled = player.money < 80 || player.hp >= 100;
+    }
+
+    function spawnZombie() {
+      const side = Math.floor(Math.random() * 4);
+      let zx = player.x, zy = player.y;
+      const dist = Math.max(w, h) * 0.6;
+      if (side === 0) { zx += (Math.random() - 0.5) * w; zy -= dist; }
+      if (side === 1) { zx += (Math.random() - 0.5) * w; zy += dist; }
+      if (side === 2) { zx -= dist; zy += (Math.random() - 0.5) * h; }
+      if (side === 3) { zx += dist; zy += (Math.random() - 0.5) * h; }
+      zombies.push({
+        x: zx, y: zy, r: 15,
+        speed: 1.2 + Math.min(1.6, wave * 0.14) + Math.random() * 0.4,
+        hp: 40 + wave * 12,
+        maxHp: 40 + wave * 12
+      });
+    }
+
+    setInterval(() => {
+      if (!paused && player.hp > 0 && zombies.length < 8 + wave * 3) spawnZombie();
+    }, 1400);
+
+    function shoot() {
+      const now = performance.now();
+      const wep = weapons[player.weapon];
+      if (now - lastShot < wep.cooldown) return;
+      lastShot = now;
+      for (let i = 0; i < wep.pellets; i++) {
+        const a = player.angle + (Math.random() - 0.5) * wep.spread;
+        bullets.push({
+          x: player.x, y: player.y,
+          vx: Math.cos(a) * wep.speed,
+          vy: Math.sin(a) * wep.speed,
+          damage: wep.damage, life: 65
+        });
+      }
+    }
+
+    addEventListener("keydown", e => {
+      const k = e.key.toLowerCase();
+      keys[k] = true;
+      if (k === "b") toggleShop();
+    });
+    addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+    canvas.addEventListener("mousemove", e => { mouseX = e.clientX; mouseY = e.clientY; });
+    canvas.addEventListener("mousedown", () => mouseDown = true);
+    addEventListener("mouseup", () => mouseDown = false);
+
+    document.querySelectorAll("[data-dir]").forEach(btn => {
+      const d = btn.dataset.dir;
+      btn.addEventListener("touchstart", e => { e.preventDefault(); touchMove[d] = true; });
+      btn.addEventListener("touchend", e => { e.preventDefault(); touchMove[d] = false; });
+      btn.addEventListener("mousedown", () => touchMove[d] = true);
+      btn.addEventListener("mouseup", () => touchMove[d] = false);
+    });
+    const fBtn = document.getElementById("mobile-fire");
+    fBtn.addEventListener("touchstart", e => { e.preventDefault(); mobileFire = true; });
+    fBtn.addEventListener("touchend", e => { e.preventDefault(); mobileFire = false; });
+    fBtn.addEventListener("mousedown", () => mobileFire = true);
+    fBtn.addEventListener("mouseup", () => mobileFire = false);
+
+    const shopEl = document.getElementById("shop");
+    function toggleShop() {
+      paused = !shopEl.classList.contains("open");
+      shopEl.classList.toggle("open");
+      updateHUD();
+    }
+    document.getElementById("open-shop").onclick = toggleShop;
+    document.getElementById("close-shop").onclick = toggleShop;
+    document.getElementById("buy-shotgun").onclick = () => {
+      if (player.money >= 250) { player.money -= 250; player.weapon = "shotgun"; updateHUD(); }
+    };
+    document.getElementById("buy-ak").onclick = () => {
+      if (player.money >= 500) { player.money -= 500; player.weapon = "ak"; updateHUD(); }
+    };
+    document.getElementById("buy-hp").onclick = () => {
+      if (player.money >= 80 && player.hp < 100) { player.money -= 80; player.hp = Math.min(100, player.hp + 40); updateHUD(); }
+    };
+
+    function loop() {
+      if (!paused && player.hp > 0) {
+        let dx = 0, dy = 0;
+        if (keys["w"] || keys["arrowup"] || touchMove.up) dy -= 1;
+        if (keys["s"] || keys["arrowdown"] || touchMove.down) dy += 1;
+        if (keys["a"] || keys["arrowleft"] || touchMove.left) dx -= 1;
+        if (keys["d"] || keys["arrowright"] || touchMove.right) dx += 1;
+        if (dx || dy) {
+          const len = Math.hypot(dx, dy);
+          player.x += (dx / len) * player.speed;
+          player.y += (dy / len) * player.speed;
+        }
+
+        if (zombies.length > 0 && mobileFire) {
+          let nearest = zombies[0], best = Infinity;
+          zombies.forEach(z => {
+            const d = Math.hypot(z.x - player.x, z.y - player.y);
+            if (d < best) { best = d; nearest = z; }
+          });
+          player.angle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+        } else {
+          player.angle = Math.atan2(mouseY - h / 2, mouseX - w / 2);
+        }
+
+        if (mouseDown || mobileFire || keys[" "]) shoot();
+
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          b.x += b.vx; b.y += b.vy; b.life--;
+          if (b.life <= 0) { bullets.splice(i, 1); continue; }
+          for (let j = zombies.length - 1; j >= 0; j--) {
+            const z = zombies[j];
+            if (Math.hypot(b.x - z.x, b.y - z.y) < z.r + 5) {
+              z.hp -= b.damage;
+              bullets.splice(i, 1);
+              if (z.hp <= 0) {
+                zombies.splice(j, 1);
+                player.money += 35;
+                kills++;
+                if (kills % 8 === 0) wave++;
+                updateHUD();
+              }
+              break;
+            }
+          }
+        }
+
+        for (let i = zombies.length - 1; i >= 0; i--) {
+          const z = zombies[i];
+          const a = Math.atan2(player.y - z.y, player.x - z.x);
+          z.x += Math.cos(a) * z.speed;
+          z.y += Math.sin(a) * z.speed;
+          if (Math.hypot(z.x - player.x, z.y - player.y) < z.r + player.r) {
+            player.hp -= 0.45;
+            updateHUD();
+            if (player.hp <= 0) {
+              document.getElementById("final-score").textContent = `زۆمبییێن کوشتی: ${kills} | شەپۆل: ${wave}`;
+              document.getElementById("gameover").classList.add("open");
+            }
+          }
+        }
+      }
+
+      ctx.fillStyle = "#0b1311";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.save();
+      ctx.translate(w / 2 - player.x, h / 2 - player.y);
+
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      const startX = Math.floor((player.x - w) / 80) * 80;
+      const startY = Math.floor((player.y - h) / 80) * 80;
+      for (let x = startX; x < player.x + w; x += 80) {
+        ctx.beginPath(); ctx.moveTo(x, player.y - h); ctx.lineTo(x, player.y + h); ctx.stroke();
+      }
+      for (let y = startY; y < player.y + h; y += 80) {
+        ctx.beginPath(); ctx.moveTo(player.x - w, y); ctx.lineTo(player.x + w, y); ctx.stroke();
+      }
+
+      ctx.font = "bold 14px system-ui";
+      ctx.textAlign = "center";
+      landmarks.forEach(lm => {
+        ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
+        ctx.fillRect(lm.x - 65, lm.y - 24, 130, 48);
+        ctx.strokeStyle = "rgba(16, 185, 129, 0.4)";
+        ctx.strokeRect(lm.x - 65, lm.y - 24, 130, 48);
+        ctx.fillStyle = "#a7f3d0";
+        ctx.fillText(lm.label, lm.x, lm.y + 5);
+      });
+
+      ctx.fillStyle = "#fbbf24";
+      bullets.forEach(b => {
+        ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill();
+      });
+
+      zombies.forEach(z => {
+        ctx.fillStyle = "#22c55e";
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#052e16";
+        ctx.fillRect(z.x - 14, z.y - 24, 28, 4);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(z.x - 14, z.y - 24, 28 * (z.hp / z.maxHp), 4);
+      });
+
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.angle);
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(10, -4, 18, 8);
+      ctx.restore();
+
+      ctx.restore();
+      requestAnimationFrame(loop);
+    }
+
+    updateHUD();
+    loop();
+  </script>
+</body>
+</html>
